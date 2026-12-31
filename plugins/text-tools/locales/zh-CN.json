@@ -1,10 +1,17 @@
 {
   "plugin.name": "文本处理工具",
-  "plugin.description": "对选中文本进行 Base64、URL、JSON 和 XML 转换。",
+  "plugin.description": "对选中文本进行 Base64、URL、Hex、HTML、JWT、JSON 和 XML 转换。",
   "command.base64-encode": "textTools: Base64 编码",
   "command.base64-decode": "textTools: Base64 解码",
+  "command.base64url-encode": "textTools: Base64 URL 编码",
+  "command.base64url-decode": "textTools: Base64 URL 解码",
   "command.url-encode": "textTools: URL 编码",
   "command.url-decode": "textTools: URL 解码",
+  "command.hex-encode": "textTools: Hex 编码",
+  "command.hex-decode": "textTools: Hex 解码",
+  "command.html-encode": "textTools: HTML 编码",
+  "command.html-decode": "textTools: HTML 解码",
+  "command.jwt-decode": "textTools: JWT 解码",
   "command.json-format": "textTools: JSON 格式化",
   "command.json-minify": "textTools: JSON 压缩",
   "command.json-deep-format": "textTools: JSON 深度格式化",
@@ -12,5 +19,7 @@
   "command.xml-format": "textTools: XML 格式化",
   "command.xml-minify": "textTools: XML 压缩",
   "command.xml-escape": "textTools: XML 转义",
-  "command.xml-unescape": "textTools: XML 反转义"
+  "command.xml-unescape": "textTools: XML 反转义",
+  "command.string-escape": "textTools: 字符串转义",
+  "command.string-unescape": "textTools: 字符串反转义"
 }

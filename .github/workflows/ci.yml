@@ -26,7 +26,11 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Validate plugin manifest
-        run: python scripts/validate_plugin.py
+        shell: bash
+        run: |
+          for dir in plugins/*/; do
+            python scripts/validate_plugin.py "$dir"
+          done
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
@@ -50,7 +54,13 @@ jobs:
         run: npm install --global winc-wp
 
       - name: Run wp check
-        run: wp check plugins/text-tools
+        run: |
+          for dir in plugins/*/; do
+            wp check "$dir"
+          done
 
       - name: Run wp test
-        run: wp test plugins/text-tools
+        run: |
+          for dir in plugins/*/; do
+            wp test "$dir"
+          done

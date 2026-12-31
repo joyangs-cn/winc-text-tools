@@ -45,18 +45,92 @@ class Base64Tests(unittest.TestCase):
             main.base64_decode("/w==")
 
 
+class Base64UrlTests(unittest.TestCase):
+    def test_encode_is_url_safe_without_padding(self):
+        self.assertEqual(main.base64_url_encode("hello 世界"), "aGVsbG8g5LiW55WM")
+        self.assertEqual(main.base64_url_encode("???"), "Pz8_")
+        self.assertEqual(main.base64_url_encode("??>"), "Pz8-")
+
+    def test_round_trip_and_standard_input(self):
+        text = "hello 世界\n"
+        encoded = main.base64_url_encode(text)
+        self.assertEqual(main.base64_url_decode(encoded), text)
+        self.assertEqual(main.base64_url_decode(main.base64_encode(text)), text)
+
+    def test_decode_rejects_invalid_input(self):
+        with self.assertRaises(main.ToolError):
+            main.base64_url_decode("not base64!!")
+
+
 class UrlTests(unittest.TestCase):
     def test_round_trip(self):
         text = "a b&c=中文/?#"
         encoded = main.url_encode(text)
         self.assertEqual(
-            encoded, "a+b%26c%3D%E4%B8%AD%E6%96%87%2F%3F%23"
+            encoded, "a%20b%26c%3D%E4%B8%AD%E6%96%87%2F%3F%23"
         )
         self.assertEqual(main.url_decode(encoded), text)
+
+    def test_decode_also_accepts_plus_as_space(self):
+        self.assertEqual(main.url_decode("a+b%20c"), "a b c")
 
     def test_decode_rejects_invalid_utf8(self):
         with self.assertRaises(main.ToolError):
             main.url_decode("%E4%B8")
+
+
+class HexTests(unittest.TestCase):
+    def test_round_trip(self):
+        text = "hello 世界"
+        encoded = main.hex_encode(text)
+        self.assertEqual(encoded, "68656c6c6f20e4b896e7958c")
+        self.assertEqual(main.hex_decode(encoded), text)
+
+    def test_decode_accepts_common_formats(self):
+        self.assertEqual(main.hex_decode("68 65 6c 6C 6f"), "hello")
+        self.assertEqual(main.hex_decode("0x68 0x65"), "he")
+        self.assertEqual(main.hex_decode("\\x68\\x65"), "he")
+        self.assertEqual(main.hex_decode("68:65-6c6c6f"), "hello")
+
+    def test_decode_rejects_invalid_input(self):
+        for text in ("68 6", "zz", "ff"):
+            with self.subTest(text=text), self.assertRaises(main.ToolError):
+                main.hex_decode(text)
+
+
+class HtmlTests(unittest.TestCase):
+    def test_escape_and_unescape(self):
+        text = '<p title="x">a & b \'c\'</p>'
+        escaped = main.html_encode(text)
+        self.assertEqual(
+            escaped,
+            "&lt;p title=&quot;x&quot;&gt;a &amp; b &#x27;c&#x27;&lt;/p&gt;",
+        )
+        self.assertEqual(main.html_decode(escaped), text)
+
+    def test_decode_named_and_numeric_entities(self):
+        self.assertEqual(
+            main.html_decode("&lt;b&gt;&nbsp;&#169;&#x1F600;&lt;/b&gt;"),
+            "<b>\u00a0©😀</b>",
+        )
+
+
+class StringEscapeTests(unittest.TestCase):
+    def test_round_trip(self):
+        text = 'a\\b"c\n\r\t\b\f\x01 中文'
+        escaped = main.string_escape(text)
+        self.assertEqual(escaped, 'a\\\\b\\"c\\n\\r\\t\\b\\f\\u0001 中文')
+        self.assertEqual(main.string_unescape(escaped), text)
+
+    def test_unescape_unicode_escapes_and_surrogates(self):
+        self.assertEqual(main.string_unescape("\\u4e2d\\u6587"), "中文")
+        self.assertEqual(main.string_unescape("\\ud83d\\ude00"), "😀")
+        self.assertEqual(main.string_unescape("\\x41\\/\\'"), "A/'")
+
+    def test_unescape_rejects_invalid_escapes(self):
+        for text in ("abc\\", "\\q", "\\u12", "\\u12xz", "\\ud83d", "\\ude00"):
+            with self.subTest(text=text), self.assertRaises(main.ToolError):
+                main.string_unescape(text)
 
 
 class JsonTests(unittest.TestCase):
@@ -159,6 +233,37 @@ class JsonTests(unittest.TestCase):
                 fn("{bad")
 
 
+class JwtTests(unittest.TestCase):
+    TOKEN = (
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
+        "eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ."
+        "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+    )
+
+    def test_decode_pretty_prints_header_and_payload(self):
+        decoded = main.jwt_decode(self.TOKEN)
+        parsed = json.loads(decoded)
+        self.assertEqual(parsed["header"], {"alg": "HS256", "typ": "JWT"})
+        self.assertEqual(parsed["payload"]["name"], "John Doe")
+        self.assertIn('\n  "header": {', decoded)
+
+    def test_accepts_bearer_prefix_and_preserves_trailing_newline(self):
+        decoded = main.jwt_decode(f"Bearer {self.TOKEN}\n")
+        self.assertTrue(decoded.endswith("\n"))
+        self.assertEqual(json.loads(decoded)["payload"]["sub"], "1234567890")
+
+    def test_payload_with_unicode(self):
+        header = main.base64_url_encode('{"alg":"none"}')
+        payload = main.base64_url_encode('{"name":"中文"}')
+        decoded = json.loads(main.jwt_decode(f"{header}.{payload}."))
+        self.assertEqual(decoded["payload"], {"name": "中文"})
+
+    def test_rejects_invalid_tokens(self):
+        for token in ("a.b", "a.b.c", "!!!.e30.", "e30.!!!."):
+            with self.subTest(token=token), self.assertRaises(main.ToolError):
+                main.jwt_decode(token)
+
+
 class XmlTests(unittest.TestCase):
     def test_format(self):
         source = '<root><a>1</a><b x="y">中文</b></root>'
@@ -228,6 +333,10 @@ class CliTests(unittest.TestCase):
             "jsondeeprestore",
             "xmlformat",
             "base64Decode",
+            "base64UrlDecode",
+            "hexDecode",
+            "jwtDecode",
+            "stringUnescape",
         ):
             result = self.run_cli(operation, "")
             self.assertEqual(result.returncode, 0)
@@ -240,7 +349,11 @@ class CliTests(unittest.TestCase):
             ("jsondeeprestore", "{bad"),
             ("xmlformat", "<a>"),
             ("base64Decode", "!!"),
+            ("base64UrlDecode", "!!"),
+            ("hexDecode", "zz"),
             ("urldecode", "%E4%B8"),
+            ("jwtDecode", "a.b"),
+            ("stringUnescape", "\\q"),
         )
         for operation, text in cases:
             with self.subTest(operation=operation):
@@ -257,8 +370,18 @@ class CliTests(unittest.TestCase):
 SAMPLE_COMMANDS = {
     "base64-encode": ("hello 世界", "aGVsbG8g5LiW55WM"),
     "base64-decode": ("aGVsbG8g5LiW55WM", "hello 世界"),
-    "url-encode": ("a b&c", "a+b%26c"),
+    "base64url-encode": ("hello 世界", "aGVsbG8g5LiW55WM"),
+    "base64url-decode": ("aGVsbG8g5LiW55WM", "hello 世界"),
+    "url-encode": ("a b&c", "a%20b%26c"),
     "url-decode": ("a+b%26c", "a b&c"),
+    "hex-encode": ("hello 世界", "68656c6c6f20e4b896e7958c"),
+    "hex-decode": ("68656c6c6f20e4b896e7958c", "hello 世界"),
+    "html-encode": ("<a>", "&lt;a&gt;"),
+    "html-decode": ("&lt;a&gt;", "<a>"),
+    "jwt-decode": (
+        "eyJhbGciOiJub25lIn0.eyJhIjoxfQ.",
+        '{\n  "header": {\n    "alg": "none"\n  },\n  "payload": {\n    "a": 1\n  }\n}',
+    ),
     "json-format": ('{"a":1}', '{\n  "a": 1\n}'),
     "json-minify": ('{"a": 1}', '{"a":1}'),
     "json-deep-format": (
@@ -273,6 +396,8 @@ SAMPLE_COMMANDS = {
     "xml-minify": ("<root>\n  <a>1</a>\n</root>", "<root><a>1</a></root>"),
     "xml-escape": ("<a>", "&lt;a&gt;"),
     "xml-unescape": ("&lt;a&gt;", "<a>"),
+    "string-escape": ("a\nb", "a\\nb"),
+    "string-unescape": ("a\\nb", "a\nb"),
 }
 
 

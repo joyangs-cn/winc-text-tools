@@ -1,14 +1,15 @@
 # winc-text-tools
 
-[Winc](https://winc.si) 文本处理插件 **textTools** 的源码仓库：对选中文本进行 Base64、URL、JSON 与 XML 转换。
+[Winc](https://winc.si) 文本处理插件仓库。当前包含：
 
-插件目录：[`plugins/text-tools`](plugins/text-tools) · [English README](plugins/text-tools/README.md) · [中文说明](plugins/text-tools/README.zh-CN.md)
+- [`plugins/text-tools`](plugins/text-tools)：**textTools**，对选中文本进行 Base64、Base64 URL、URL、Hex、HTML、JWT、JSON、字符串转义与 XML 转换（[English README](plugins/text-tools/README.md) · [中文说明](plugins/text-tools/README.zh-CN.md)）。
+- [`plugins/gt-json-tools`](plugins/gt-json-tools)：GT JSON 格式化与 JSON 代码片段插件。
 
 ## 仓库结构
 
 ```text
 .github/workflows/    CI 与发布工作流
-plugins/text-tools/   插件本体（plugin.json、main.py、README、LICENSE、locales）
+plugins/              插件目录（text-tools、gt-json-tools）
 scripts/              本地与 CI 校验脚本
 tests/                Python 单元测试
 ```
@@ -16,23 +17,23 @@ tests/                Python 单元测试
 ## 本地检查
 
 ```sh
-python3 scripts/validate_plugin.py
+for dir in plugins/*/; do python3 scripts/validate_plugin.py "$dir"; done
 python3 -m unittest discover -s tests -v
-npx -y winc-wp check plugins/text-tools
-npx -y winc-wp test plugins/text-tools
+for dir in plugins/*/; do npx -y winc-wp check "$dir"; done
+for dir in plugins/*/; do npx -y winc-wp test "$dir"; done
 ```
 
 ## 持续集成
 
 `.github/workflows/ci.yml` 在推送到 `main` 和 Pull Request 时运行：
 
-- 校验 `plugin.json`、本地化文件、许可证和 Registry 结构要求；
+- 校验所有插件的 `plugin.json`、本地化文件、许可证和 Registry 结构要求；
 - 在 macOS、Linux、Windows 上运行 Python 单元测试；
 - 运行 Winc 官方工具 `wp check` 和 `wp test`。
 
 ## 发布到 Winc 插件市场
 
-发布由 GitHub Actions 的 **Release** 工作流完成（`.github/workflows/release.yml`）：
+`plugins/text-tools` 的发布由 GitHub Actions 的 **Release** 工作流完成（`.github/workflows/release.yml`）：
 
 1. 运行 `python3 -m unittest` 和 `wp check` / `wp test` 验证插件。
 2. 首次发布选择 `bump=none`，直接为当前版本打标签；后续发布选择 `patch`、`minor` 或 `major`，由 `wp release` 更新 `plugin.json`、写入 `CHANGELOG.md`、提交并打标签。

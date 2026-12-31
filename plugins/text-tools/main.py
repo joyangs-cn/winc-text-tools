@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import base64
 import binascii
+import html
 import json
 import re
 import sys
-from urllib.parse import quote_plus, unquote_plus
+from urllib.parse import quote, unquote_plus
 from xml.dom import minidom
 from xml.parsers.expat import ExpatError
 from xml.sax.saxutils import escape as xml_escape_text
@@ -37,6 +38,19 @@ def base64_encode(text: str) -> str:
 
 
 def base64_decode(text: str) -> str:
+    return _decode_base64_text(text, "Base64")
+
+
+def base64_url_encode(text: str) -> str:
+    encoded = base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii")
+    return encoded.rstrip("=")
+
+
+def base64_url_decode(text: str) -> str:
+    return _decode_base64_text(text, "Base64 URL")
+
+
+def _decode_base64_text(text: str, label: str) -> str:
     cleaned = re.sub(r"\s+", "", text).replace("-", "+").replace("_", "/")
     if not cleaned:
         return ""
@@ -44,15 +58,15 @@ def base64_decode(text: str) -> str:
     try:
         raw = base64.b64decode(cleaned, validate=True)
     except (binascii.Error, ValueError) as exc:
-        raise ToolError(f"invalid Base64 input ({exc})") from exc
+        raise ToolError(f"invalid {label} input ({exc})") from exc
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError as exc:
-        raise ToolError("Base64 data is not valid UTF-8 text") from exc
+        raise ToolError(f"{label} data is not valid UTF-8 text") from exc
 
 
 def url_encode(text: str) -> str:
-    return quote_plus(text, safe="")
+    return quote(text, safe="")
 
 
 def url_decode(text: str) -> str:
@@ -60,6 +74,137 @@ def url_decode(text: str) -> str:
         return unquote_plus(text, encoding="utf-8", errors="strict")
     except UnicodeDecodeError as exc:
         raise ToolError("URL-encoded data is not valid UTF-8 text") from exc
+
+
+def hex_encode(text: str) -> str:
+    return text.encode("utf-8").hex()
+
+
+def hex_decode(text: str) -> str:
+    stripped = re.sub(r"(?i)\\x", "", text)
+    tokens = re.split(r"[\s,:;\-_]+", stripped.strip())
+    cleaned = "".join(
+        token[2:] if token.lower().startswith("0x") else token
+        for token in tokens
+        if token
+    )
+    if not cleaned:
+        return ""
+    if len(cleaned) % 2 != 0:
+        raise ToolError("hex input must contain an even number of digits")
+    if not re.fullmatch(r"[0-9A-Fa-f]+", cleaned):
+        raise ToolError("hex input contains non-hexadecimal characters")
+    try:
+        raw = bytes.fromhex(cleaned)
+    except ValueError as exc:
+        raise ToolError(f"invalid hex input ({exc})") from exc
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ToolError("hex data is not valid UTF-8 text") from exc
+
+
+def html_encode(text: str) -> str:
+    return html.escape(text, quote=True)
+
+
+def html_decode(text: str) -> str:
+    return html.unescape(text)
+
+
+_STRING_ESCAPES = {
+    "\\": "\\\\",
+    '"': '\\"',
+    "\b": "\\b",
+    "\f": "\\f",
+    "\n": "\\n",
+    "\r": "\\r",
+    "\t": "\\t",
+}
+_UNESCAPED_CHARS = {
+    "\\": "\\",
+    '"': '"',
+    "'": "'",
+    "/": "/",
+    "b": "\b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "v": "\v",
+    "0": "\0",
+}
+_HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+
+
+def string_escape(text: str) -> str:
+    result = []
+    for character in text:
+        if character in _STRING_ESCAPES:
+            result.append(_STRING_ESCAPES[character])
+        elif ord(character) < 0x20:
+            result.append(f"\\u{ord(character):04x}")
+        else:
+            result.append(character)
+    return "".join(result)
+
+
+def string_unescape(text: str) -> str:
+    result = []
+    index = 0
+    length = len(text)
+    while index < length:
+        character = text[index]
+        if character != "\\":
+            result.append(character)
+            index += 1
+            continue
+        if index + 1 >= length:
+            raise ToolError("incomplete escape sequence at the end of the text")
+        escape = text[index + 1]
+        if escape in _UNESCAPED_CHARS:
+            result.append(_UNESCAPED_CHARS[escape])
+            index += 2
+            continue
+        if escape == "u":
+            value, index = _read_unicode_escape(text, index)
+            result.append(value)
+            continue
+        if escape == "x":
+            if index + 4 > length:
+                raise ToolError("incomplete \\xXX escape sequence")
+            digits = text[index + 2 : index + 4]
+            if any(digit not in _HEX_DIGITS for digit in digits):
+                raise ToolError(f"invalid escape sequence \\x{digits}")
+            result.append(chr(int(digits, 16)))
+            index += 4
+            continue
+        raise ToolError(f"unknown escape sequence \\{escape}")
+    return "".join(result)
+
+
+def _read_unicode_escape(text: str, index: int) -> tuple[str, int]:
+    if index + 6 > len(text):
+        raise ToolError("incomplete \\uXXXX escape sequence")
+    digits = text[index + 2 : index + 6]
+    if any(digit not in _HEX_DIGITS for digit in digits):
+        raise ToolError(f"invalid escape sequence \\u{digits}")
+    value = int(digits, 16)
+    index += 6
+    if 0xD800 <= value <= 0xDBFF:
+        if not text.startswith("\\u", index) or index + 6 > len(text):
+            raise ToolError("unpaired high surrogate in \\u escape sequence")
+        low_digits = text[index + 2 : index + 6]
+        if any(digit not in _HEX_DIGITS for digit in low_digits):
+            raise ToolError(f"invalid escape sequence \\u{low_digits}")
+        low = int(low_digits, 16)
+        if not 0xDC00 <= low <= 0xDFFF:
+            raise ToolError("unpaired high surrogate in \\u escape sequence")
+        value = 0x10000 + ((value - 0xD800) << 10) + (low - 0xDC00)
+        index += 6
+    elif 0xDC00 <= value <= 0xDFFF:
+        raise ToolError("unpaired low surrogate in \\u escape sequence")
+    return chr(value), index
 
 
 def json_format(text: str) -> str:
@@ -97,6 +242,40 @@ def json_deep_restore(text: str) -> str:
         json.dumps(_deep_restore(_parse_json(text)), ensure_ascii=False, indent=2),
         text,
     )
+
+
+def jwt_decode(text: str) -> str:
+    token = text.strip()
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise ToolError("invalid JWT: expected three dot-separated segments")
+    header = _decode_jwt_json(parts[0], "header")
+    payload = _decode_jwt_json(parts[1], "payload")
+    output = json.dumps(
+        {"header": header, "payload": payload}, ensure_ascii=False, indent=2
+    )
+    return _restore_trailing_newlines(output, text)
+
+
+def _decode_jwt_json(segment: str, name: str) -> object:
+    cleaned = segment.strip().replace("-", "+").replace("_", "/")
+    if not cleaned:
+        raise ToolError(f"invalid JWT: empty {name}")
+    cleaned += "=" * (-len(cleaned) % 4)
+    try:
+        raw = base64.b64decode(cleaned, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ToolError(f"invalid JWT {name} encoding ({exc})") from exc
+    try:
+        decoded = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ToolError(f"JWT {name} is not valid UTF-8 text") from exc
+    try:
+        return json.loads(decoded)
+    except json.JSONDecodeError as exc:
+        raise ToolError(f"invalid JSON in JWT {name}: {exc.msg}") from exc
 
 
 def _parse_nested_json_string(text: str) -> tuple[object, bool]:
@@ -300,8 +479,17 @@ def _xml_body(doc: minidom.Document, original: str) -> str:
 OPERATIONS = {
     "base64Encode": base64_encode,
     "base64Decode": base64_decode,
+    "base64UrlEncode": base64_url_encode,
+    "base64UrlDecode": base64_url_decode,
     "urlencode": url_encode,
     "urldecode": url_decode,
+    "hexEncode": hex_encode,
+    "hexDecode": hex_decode,
+    "htmlEncode": html_encode,
+    "htmlDecode": html_decode,
+    "jwtDecode": jwt_decode,
+    "stringEscape": string_escape,
+    "stringUnescape": string_unescape,
     "jsonformat": json_format,
     "jsonminify": json_minify,
     "jsondeepformat": json_deep_format,

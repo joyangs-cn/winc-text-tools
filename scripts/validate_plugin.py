@@ -274,7 +274,15 @@ def validate_manifest() -> None:
     read_text(PLUGIN_DIR / "LICENSE")
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
+    global PLUGIN_DIR, MANIFEST_PATH
+    if len(argv) > 2:
+        print("usage: validate_plugin.py [PLUGIN_DIR]", file=sys.stderr)
+        return 2
+    if len(argv) == 2:
+        PLUGIN_DIR = pathlib.Path(argv[1]).resolve()
+        MANIFEST_PATH = PLUGIN_DIR / "plugin.json"
+
     validate_manifest()
     if errors:
         for error in errors:
@@ -287,4 +295,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv))

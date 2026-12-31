@@ -1,6 +1,6 @@
 # textTools for Winc
 
-Transform the selected text in [Winc](https://winc.si) with Base64, URL, JSON and XML tools. Every command runs from the command palette, replaces the selection, and keeps it selected so transformations can be chained.
+Transform the selected text in [Winc](https://winc.si) with Base64, Base64 URL, URL, Hex, HTML, JWT, JSON, String Escape and XML tools. Every command runs from the command palette, replaces the selection, and keeps it selected so transformations can be chained.
 
 ## Commands
 
@@ -8,8 +8,15 @@ Transform the selected text in [Winc](https://winc.si) with Base64, URL, JSON an
 | --- | --- |
 | `textTools: Base64 Encode` | Encode selected UTF-8 text as standard Base64 |
 | `textTools: Base64 Decode` | Decode Base64; accepts URL-safe input and ignores whitespace |
-| `textTools: URL Encode` | Form URL encoding (spaces become `+`) |
-| `textTools: URL Decode` | Decode form URL encoding (`+` becomes a space) |
+| `textTools: Base64 URL Encode` | Encode UTF-8 text as URL-safe Base64 without padding |
+| `textTools: Base64 URL Decode` | Decode Base64URL; accepts standard and URL-safe alphabets |
+| `textTools: URL Encode` | Percent-encode for URL components (spaces become `%20`) |
+| `textTools: URL Decode` | Decode percent escapes (`%20` and `+` become spaces) |
+| `textTools: Hex Encode` | Encode UTF-8 text as lowercase hexadecimal |
+| `textTools: Hex Decode` | Decode hexadecimal back to UTF-8 text |
+| `textTools: HTML Encode` | Escape HTML special characters as entities |
+| `textTools: HTML Decode` | Decode named and numeric HTML entities |
+| `textTools: JWT Decode` | Decode JWT header and payload and pretty-print them as JSON |
 | `textTools: JSON Format` | Pretty-print JSON with two-space indentation |
 | `textTools: JSON Minify` | Compress JSON to a single line |
 | `textTools: JSON Deep Format` | Recursively expand embedded JSON strings using `[____STR_OBJ____]` markers and pretty-print |
@@ -18,6 +25,8 @@ Transform the selected text in [Winc](https://winc.si) with Base64, URL, JSON an
 | `textTools: XML Minify` | Remove formatting whitespace between elements |
 | `textTools: XML Escape` | Escape `&`, `<`, `>`, `"` and `'` |
 | `textTools: XML Unescape` | Decode those XML entities |
+| `textTools: String Escape` | Escape backslashes, quotes and control characters using JSON/C-style escapes |
+| `textTools: String Unescape` | Decode backslash escapes, including `\uXXXX`, surrogate pairs and `\xXX` |
 
 ## Usage
 
@@ -59,7 +68,12 @@ The script reads the selection from standard input and writes the converted text
 - `JSON Deep Format` and `JSON Deep Restore` use `[____STR_OBJ____]` as an object key suffix or array sentinel element to recursively expand nested JSON strings and restore them back to compact JSON strings while keeping two-space outer indentation.
 - XML formatting preserves the XML declaration, comments, CDATA sections and mixed-content elements. XML minification only removes formatting whitespace between elements.
 - Base64 decoding accepts the standard and URL-safe alphabets and ignores whitespace. The decoded bytes must be valid UTF-8 text.
-- URL encoding follows `application/x-www-form-urlencoded` rules: spaces become `+` and `+` decodes to a space.
+- Base64 URL encoding uses the URL-safe alphabet without padding. Decoding ignores whitespace and accepts both standard and URL-safe input.
+- URL encoding uses RFC 3986 percent-encoding, so spaces become `%20`. URL decoding also treats `+` as a space for form-encoded input.
+- Hex encoding produces lowercase hexadecimal for UTF-8 bytes. Decoding accepts whitespace, `:`, `,`, `;` and `-` separators, optional `0x` or `\x` prefixes, and requires an even number of digits and valid UTF-8 output.
+- HTML encoding escapes `&`, `<`, `>`, `"` and `'`; HTML decoding supports named and numeric entities such as `&nbsp;`, `&#169;` and `&#x1F600;`.
+- `JWT Decode` strips an optional `Bearer ` prefix, decodes the header and payload with Base64URL, and pretty-prints both as JSON. It does not verify the signature; never use it as an authentication check.
+- `String Escape` produces JSON/C-style escapes (`\\`, `\"`, `\n`, `\r`, `\t`, `\b`, `\f`, with other control characters as `\uXXXX`). `String Unescape` also supports `\uXXXX` surrogate pairs, `\xXX`, `\'`, `\/`, `\v` and `\0`.
 - Invalid input leaves the selection unchanged and Winc shows the error message.
 - An empty selection is a no-op.
 

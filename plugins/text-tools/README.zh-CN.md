@@ -1,6 +1,6 @@
 # Winc 文本处理工具
 
-对 [Winc](https://winc.si) 编辑器中选中的文本进行快速转换：Base64、URL、JSON 与 XML。所有命令都在命令面板中执行，转换结果直接替换选区并保持选中，方便连续叠加多个操作。
+对 [Winc](https://winc.si) 编辑器中选中的文本进行快速转换：Base64、Base64 URL、URL、Hex、HTML、JWT、JSON、字符串转义与 XML。所有命令都在命令面板中执行，转换结果直接替换选区并保持选中，方便连续叠加多个操作。
 
 ## 功能
 
@@ -8,8 +8,15 @@
 | --- | --- |
 | `textTools: Base64 Encode` | 将选中的 UTF-8 文本编码为标准 Base64 |
 | `textTools: Base64 Decode` | 解码 Base64；兼容 URL-safe 字母表，忽略空白和换行 |
-| `textTools: URL Encode` | 表单 URL 编码（空格编码为 `+`） |
-| `textTools: URL Decode` | 表单 URL 解码（`+` 还原为空格） |
+| `textTools: Base64 URL Encode` | 将 UTF-8 文本编码为不带填充的 URL-safe Base64 |
+| `textTools: Base64 URL Decode` | 解码 Base64URL；兼容标准与 URL-safe 字母表 |
+| `textTools: URL Encode` | URL 组件百分号编码（空格编码为 `%20`） |
+| `textTools: URL Decode` | 解码百分号转义（`%20` 和 `+` 都还原为空格） |
+| `textTools: Hex Encode` | 将 UTF-8 文本编码为小写十六进制 |
+| `textTools: Hex Decode` | 将十六进制解码回 UTF-8 文本 |
+| `textTools: HTML Encode` | 将 HTML 特殊字符转义为实体 |
+| `textTools: HTML Decode` | 解码命名和数字 HTML 实体 |
+| `textTools: JWT Decode` | 解码 JWT 的 header 和 payload，并格式化为 JSON |
 | `textTools: JSON Format` | 以两空格缩进格式化 JSON |
 | `textTools: JSON Minify` | 压缩 JSON 为单行 |
 | `textTools: JSON Deep Format` | 递归展开 JSON 中的内嵌 JSON 字符串并格式化，使用 `[____STR_OBJ____]` 标记原字符串字段与数组元素 |
@@ -18,6 +25,8 @@
 | `textTools: XML Minify` | 移除元素之间用于排版的空白 |
 | `textTools: XML Escape` | 转义 `&`、`<`、`>`、`"`、`'` |
 | `textTools: XML Unescape` | 还原上述 XML 实体 |
+| `textTools: String Escape` | 使用 JSON/C 风格转义反斜杠、引号和控制字符 |
+| `textTools: String Unescape` | 解码反斜杠转义，支持 `\uXXXX`、代理对和 `\xXX` |
 
 ## 使用
 
@@ -59,7 +68,12 @@ Winc 的声明式插件没有命令面板内嵌子菜单，因此所有命令都
 - `JSON Deep Format` 与 `JSON Deep Restore` 使用固定标记 `[____STR_OBJ____]` 标识由 JSON 字符串展开的对象键后缀或数组哨兵元素，支持多层嵌套并保留非 ASCII 字符与结尾换行；还原时内层序列化为紧凑 JSON 字符串，外层保持两空格缩进。
 - XML 格式化保留 XML 声明、注释、CDATA 及混合内容元素；XML 压缩只移除元素之间的排版空白。
 - Base64 解码兼容标准与 URL-safe 字母表，并忽略空白和换行；解码结果必须是有效的 UTF-8 文本。
-- URL 编解码采用表单编码规则：空格编码为 `+`，解码时 `+` 还原为空格。
+- Base64 URL 编码使用 URL-safe 字母表且不带 `=` 填充；解码忽略空白，同时兼容标准与 URL-safe 输入。
+- URL 编码采用 RFC 3986 百分号编码，空格编码为 `%20`；URL 解码同时把 `+` 视为空格，兼容表单编码输入。
+- Hex 编码输出 UTF-8 字节的小写十六进制；解码支持空白、`:`、`,`、`;`、`-` 分隔和可选的 `0x`/`\x` 前缀，要求位数为偶数且结果是有效的 UTF-8 文本。
+- HTML 编码转义 `&`、`<`、`>`、`"`、`'`；HTML 解码支持 `&nbsp;`、`&#169;`、`&#x1F600;` 等命名和数字实体。
+- `JWT Decode` 会去掉可选的 `Bearer ` 前缀，使用 Base64URL 解码 header 与 payload 并以 JSON 格式化输出；它不校验签名，不能用于鉴权判断。
+- `String Escape` 输出 JSON/C 风格转义（`\\`、`\"`、`\n`、`\r`、`\t`、`\b`、`\f`，其它控制字符输出为 `\uXXXX`）；`String Unescape` 还支持 `\uXXXX` 代理对、`\xXX`、`\'`、`\/`、`\v` 和 `\0`。
 - 输入无效时不会修改选区，Winc 会显示错误信息。
 - 空选区不会执行任何操作。
 
