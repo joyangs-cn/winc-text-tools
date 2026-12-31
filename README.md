@@ -1,92 +1,64 @@
-# textTools for Winc
+# winc-text-tools
 
-对 [Winc](https://winc.si) 编辑器中选中的文本进行快速转换的声明式插件：Base64、URL、JSON 与 XML。
+[Winc](https://winc.si) 文本处理插件 **textTools** 的源码仓库：对选中文本进行 Base64、URL、JSON 与 XML 转换。
 
-A declarative [Winc](https://winc.si) plugin for transforming the current selection with Base64, URL, JSON and XML tools.
+插件目录：[`plugins/text-tools`](plugins/text-tools) · [English README](plugins/text-tools/README.md) · [中文说明](plugins/text-tools/README.zh-CN.md)
 
-## 功能
+## 仓库结构
 
-| 命令面板命令 | 说明 |
-| --- | --- |
-| `textTools: Base64 Encode` | 将选中的 UTF-8 文本编码为标准 Base64 |
-| `textTools: Base64 Decode` | 解码 Base64；兼容 URL-safe 字母表，忽略空白和换行 |
-| `textTools: URL Encode` | 表单 URL 编码（空格编码为 `+`） |
-| `textTools: URL Decode` | 表单 URL 解码（`+` 还原为空格） |
-| `textTools: JSON Format` | 以两空格缩进格式化 JSON |
-| `textTools: JSON Minify` | 压缩 JSON 为单行 |
-| `textTools: XML Format` | 以两空格缩进格式化 XML |
-| `textTools: XML Minify` | 移除元素之间用于排版的空白 |
-| `textTools: XML Escape` | 转义 `&`、`<`、`>`、`"`、`'` |
-| `textTools: XML Unescape` | 还原上述 XML 实体 |
-
-转换结果会替换当前选区并保持选中，方便连续叠加多个操作。
-
-## 使用
-
-1. 在编辑器中选中要处理的文本。
-2. 按 `Cmd+P`（Windows/Linux 为 `Ctrl+P`），输入 `>` 进入命令面板。
-3. 输入 `textTools`，选择需要的转换命令。
-
-Winc 的声明式插件没有命令面板内嵌子菜单，因此所有命令都以 `textTools:` 为前缀；输入 `>textTools` 后，命令面板中只会列出这一组命令。
-
-## 安装
-
-1. 在 Winc 中打开 **设置 → 插件**，将本目录添加为开发插件，或通过 Git 地址安装。
-2. 启用 **文本处理工具**（Text Tools）插件。
-3. 首次启用或权限变更后，Winc 会提示插件声明了新的进程权限，点击 **允许**。
-
-如果插件页显示“权限未覆盖”，表示 Python 进程权限尚未授予。请点击通知中的 **允许**，或在 **设置 → 插件 → 文本处理工具** 中开启对应权限后重新加载。
-
-## 权限
-
-插件只申请两个范围受限的进程权限，不申请文件或网络权限：
-
-- `{"kind": "process", "command": "python3", "args": ["${plugin:dir}/main.py"]}`
-- `{"kind": "process", "command": "python", "args": ["${plugin:dir}/main.py"]}`
-
-脚本只通过标准输入读取选区文本、通过标准输出返回转换结果。
-
-## 环境要求
-
-- Winc 0.4.0 或更高版本
-- Python 3（macOS/Linux 使用 `python3`，Windows 使用 `python`）
-
-## 转换细节
-
-- JSON 格式化保留键的顺序和非 ASCII 字符；JSON 格式化与压缩均保留选区原有的结尾换行。
-- XML 格式化保留 XML 声明、注释、CDATA 及混合内容元素；XML 压缩只移除元素之间的排版空白。
-- Base64 解码要求结果是有效的 UTF-8 文本。
-- 输入无效（无效 Base64、JSON、XML 或非 UTF-8 百分号编码）时不会修改选区，Winc 会显示错误信息。
-- 空选区不会执行任何操作。
-
-## 开发
-
-```sh
-printf '%s' 'hello 世界' | python3 main.py base64Encode
-printf '%s' '{"a":1}' | python3 main.py jsonformat
-printf '%s' '<root><a>1</a></root>' | python3 main.py xmlformat
+```text
+.github/workflows/    CI 与发布工作流
+plugins/text-tools/   插件本体（plugin.json、main.py、README、LICENSE、locales）
+scripts/              本地与 CI 校验脚本
+tests/                Python 单元测试
 ```
 
-新增转换操作：
+## 本地检查
 
-1. 在 `main.py` 中实现转换函数并加入 `OPERATIONS` 映射。
-2. 在 `plugin.json` 的 `contributes.commands` 中添加对应命令。
-3. 同步更新 `locales/en-US.json` 与 `locales/zh-CN.json` 中的命令标题。
+```sh
+python3 scripts/validate_plugin.py
+python3 -m unittest discover -s tests -v
+npx -y winc-wp check plugins/text-tools
+npx -y winc-wp test plugins/text-tools
+```
 
-插件清单的 JSON Schema 位于 <https://winc.si/schema/plugin.schema.json>。
+## 持续集成
 
-## Platforms
+`.github/workflows/ci.yml` 在推送到 `main` 和 Pull Request 时运行：
 
-macOS, Linux and Windows.
+- 校验 `plugin.json`、本地化文件、许可证和 Registry 结构要求；
+- 在 macOS、Linux、Windows 上运行 Python 单元测试；
+- 运行 Winc 官方工具 `wp check` 和 `wp test`。
 
-## 发布
+## 发布到 Winc 插件市场
 
-发布到 Winc Registry 前，请选择许可证、添加 `LICENSE` 文件，并在 `plugin.json` 中填写 `license` 字段。
+发布由 GitHub Actions 的 **Release** 工作流完成（`.github/workflows/release.yml`）：
 
-## English
+1. 运行 `python3 -m unittest` 和 `wp check` / `wp test` 验证插件。
+2. 首次发布选择 `bump=none`，直接为当前版本打标签；后续发布选择 `patch`、`minor` 或 `major`，由 `wp release` 更新 `plugin.json`、写入 `CHANGELOG.md`、提交并打标签。
+3. 自动创建对应的 GitHub Release。
+4. 当 `publish=true` 时运行 `wp publish --yes`，在 `DEEIX-AI/winc-registry` 创建或更新注册 PR，固定本次提交的完整 SHA。
+5. Registry 维护者审核并合并 PR 后，GitHub Actions 会重新生成市场索引，插件即出现在 Winc 插件市场中。
 
-Select text, press `Cmd+P` (`Ctrl+P` on Windows/Linux), type `>textTools`, then choose a command. The result replaces the selection and stays selected so transformations can be chained.
+### 首次配置
 
-Requires Winc >= 0.4.0 and Python 3 (`python3` on macOS/Linux, `python` on Windows). The plugin requests only two narrow process permissions, one per interpreter, each limited to `${plugin:dir}/main.py`. After enabling the plugin or changing its permissions, click **Allow** in the Winc notice; if the plugin page reports "Permission doesn't cover", approve the pending process permissions in **Settings → Plugins → Text Tools**.
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中添加名为 `REGISTRY_TOKEN` 的 Secret：
 
-Supported commands: `textTools: Base64 Encode`, `textTools: Base64 Decode`, `textTools: URL Encode`, `textTools: URL Decode`, `textTools: JSON Format`, `textTools: JSON Minify`, `textTools: XML Format`, `textTools: XML Minify`, `textTools: XML Escape`, `textTools: XML Unescape`.
+- 使用有权 fork `DEEIX-AI/winc-registry` 并向其提交 Pull Request 的 GitHub 账号；
+- 最简便的是该账号的 Classic Personal Access Token，勾选 `repo` 权限；
+- 该 Token 只用于 `wp publish`，其它步骤使用仓库自带的 `GITHUB_TOKEN`。
+
+工作流需要 `contents: write` 权限，仓库的 `main` 分支不能阻止 GitHub Actions 推送（或需在分支保护中放行）。
+
+### 发布步骤
+
+1. 进入仓库的 **Actions → Release → Run workflow**。
+2. `bump` 选择 `none`（首次发布当前版本）或 `patch` / `minor` / `major`。
+3. `publish` 保持勾选，运行工作流。
+4. 工作流完成后，在 `DEEIX-AI/winc-registry` 中等待维护者审核并合并自动创建的 PR。
+
+说明：社区插件无法由个人工作流直接改写市场索引；Winc Registry 要求通过注册 PR 审核。本流程会自动完成版本提交、标签、GitHub Release 和注册 PR，审核合并后市场自动更新。
+
+## 许可证
+
+本项目及插件采用 [MIT License](LICENSE)。

@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump before publishing (none uses the current version for the first release)"
+        type: choice
+        options: [none, patch, minor, major]
+        default: none
+      publish:
+        description: "Open or update the Winc Registry registration PR"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PLUGIN_DIR: plugins/text-tools
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ github.token }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install winc-wp
+        run: npm install --global winc-wp
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+
+      - name: Validate and test
+        run: |
+          python scripts/validate_plugin.py
+          python -m unittest discover -s tests -v
+          wp check "$PLUGIN_DIR"
+          wp test "$PLUGIN_DIR"
+
+      - name: Check registry token
+        if: ${{ inputs.publish }}
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          if [ -z "$REGISTRY_TOKEN" ]; then
+            echo "::error::Missing REGISTRY_TOKEN secret. Add a GitHub token that can fork DEEIX-AI/winc-registry and open pull requests under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Bump version and tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${{ inputs.bump }}" != "none" ]; then
+            wp release "$PLUGIN_DIR" --bump "${{ inputs.bump }}" --yes
+          else
+            current="$(python -c "import json; print(json.load(open('$PLUGIN_DIR/plugin.json', encoding='utf-8'))['version'])")"
+            tag="joyangs-cn.text-tools-v${current}"
+            if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+              echo "::error::Tag ${tag} already exists. Run the workflow again with bump set to patch, minor or major."
+              exit 1
+            fi
+            git tag "$tag"
+            git push origin "refs/tags/${tag}"
+          fi
+
+          version="$(python -c "import json; print(json.load(open('$PLUGIN_DIR/plugin.json', encoding='utf-8'))['version'])")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=joyangs-cn.text-tools-v${version}" >> "$GITHUB_OUTPUT"
+          echo "Released version ${version}"
+
+      - name: Create GitHub release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          python scripts/changelog_section.py "$VERSION" > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$TAG" \
+            --verify-tag \
+            --title "Text Tools v$VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+
+      - name: Publish to Winc Registry
+        if: ${{ inputs.publish }}
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          GH_TOKEN="$REGISTRY_TOKEN" wp publish "$PLUGIN_DIR" --yes
