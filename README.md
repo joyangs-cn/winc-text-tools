@@ -14,6 +14,8 @@ A declarative [Winc](https://winc.si) plugin for transforming the current select
 | `textTools: URL Decode` | 表单 URL 解码（`+` 还原为空格） |
 | `textTools: JSON Format` | 以两空格缩进格式化 JSON |
 | `textTools: JSON Minify` | 压缩 JSON 为单行 |
+| `textTools: JSON Deep Format` | 递归展开 JSON 中的内嵌 JSON 字符串并格式化，使用 `[____STR_OBJ____]` 标记原字符串字段与数组元素 |
+| `textTools: JSON Deep Restore` | 根据 `[____STR_OBJ____]` 标记将深度展开的节点还原回紧凑 JSON 字符串，外层保持两空格缩进格式化 |
 | `textTools: XML Format` | 以两空格缩进格式化 XML |
 | `textTools: XML Minify` | 移除元素之间用于排版的空白 |
 | `textTools: XML Escape` | 转义 `&`、`<`、`>`、`"`、`'` |
@@ -54,6 +56,7 @@ Winc 的声明式插件没有命令面板内嵌子菜单，因此所有命令都
 ## 转换细节
 
 - JSON 格式化保留键的顺序和非 ASCII 字符；JSON 格式化与压缩均保留选区原有的结尾换行。
+- `JSON Deep Format` 与 `JSON Deep Restore` 使用固定标记 `[____STR_OBJ____]` 标识由 JSON 字符串展开的对象键后缀或数组哨兵元素，支持多层嵌套并保留非 ASCII 字符与结尾换行；还原时内层序列化为紧凑 JSON 字符串，外层保持两空格缩进。
 - XML 格式化保留 XML 声明、注释、CDATA 及混合内容元素；XML 压缩只移除元素之间的排版空白。
 - Base64 解码要求结果是有效的 UTF-8 文本。
 - 输入无效（无效 Base64、JSON、XML 或非 UTF-8 百分号编码）时不会修改选区，Winc 会显示错误信息。
@@ -64,6 +67,8 @@ Winc 的声明式插件没有命令面板内嵌子菜单，因此所有命令都
 ```sh
 printf '%s' 'hello 世界' | python3 main.py base64Encode
 printf '%s' '{"a":1}' | python3 main.py jsonformat
+printf '%s' '{"a":"{\"b\":1}"}' | python3 main.py jsondeepformat
+printf '%s' '{"a[____STR_OBJ____]":{"b":1}}' | python3 main.py jsondeeprestore
 printf '%s' '<root><a>1</a></root>' | python3 main.py xmlformat
 ```
 
@@ -89,4 +94,4 @@ Select text, press `Cmd+P` (`Ctrl+P` on Windows/Linux), type `>textTools`, then 
 
 Requires Winc >= 0.4.0 and Python 3 (`python3` on macOS/Linux, `python` on Windows). The plugin requests only two narrow process permissions, one per interpreter, each limited to `${plugin:dir}/main.py`. After enabling the plugin or changing its permissions, click **Allow** in the Winc notice; if the plugin page reports "Permission doesn't cover", approve the pending process permissions in **Settings → Plugins → Text Tools**.
 
-Supported commands: `textTools: Base64 Encode`, `textTools: Base64 Decode`, `textTools: URL Encode`, `textTools: URL Decode`, `textTools: JSON Format`, `textTools: JSON Minify`, `textTools: XML Format`, `textTools: XML Minify`, `textTools: XML Escape`, `textTools: XML Unescape`.
+Supported commands: `textTools: Base64 Encode`, `textTools: Base64 Decode`, `textTools: URL Encode`, `textTools: URL Decode`, `textTools: JSON Format`, `textTools: JSON Minify`, `textTools: JSON Deep Format`, `textTools: JSON Deep Restore`, `textTools: XML Format`, `textTools: XML Minify`, `textTools: XML Escape`, `textTools: XML Unescape`.

@@ -90,6 +90,28 @@
         "output": "replaceSelectionAndKeep"
       },
       {
+        "id": "json-deep-format",
+        "title": "%command.json-deep-format%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "jsondeepformat"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "json-deep-restore",
+        "title": "%command.json-deep-restore%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "jsondeeprestore"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
         "id": "xml-format",
         "title": "%command.xml-format%",
         "command": { "default": "python3", "windows": "python" },

@@ -7,6 +7,8 @@
   "command.url-decode": "textTools: URL Decode",
   "command.json-format": "textTools: JSON Format",
   "command.json-minify": "textTools: JSON Minify",
+  "command.json-deep-format": "textTools: JSON Deep Format",
+  "command.json-deep-restore": "textTools: JSON Deep Restore",
   "command.xml-format": "textTools: XML Format",
   "command.xml-minify": "textTools: XML Minify",
   "command.xml-escape": "textTools: XML Escape",
