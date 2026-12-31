@@ -1,0 +1,14 @@
+{
+  "plugin.name": "Text Tools",
+  "plugin.description": "Transforms selected text with Base64, URL, JSON and XML tools.",
+  "command.base64-encode": "textTools: Base64 Encode",
+  "command.base64-decode": "textTools: Base64 Decode",
+  "command.url-encode": "textTools: URL Encode",
+  "command.url-decode": "textTools: URL Decode",
+  "command.json-format": "textTools: JSON Format",
+  "command.json-minify": "textTools: JSON Minify",
+  "command.xml-format": "textTools: XML Format",
+  "command.xml-minify": "textTools: XML Minify",
+  "command.xml-escape": "textTools: XML Escape",
+  "command.xml-unescape": "textTools: XML Unescape"
+}

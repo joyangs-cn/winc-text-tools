@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Text transformations for the Winc textTools plugin."""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import re
+import sys
+from urllib.parse import quote_plus, unquote_plus
+from xml.dom import minidom
+from xml.parsers.expat import ExpatError
+from xml.sax.saxutils import escape as xml_escape_text
+from xml.sax.saxutils import unescape as xml_unescape_text
+
+
+class ToolError(Exception):
+    """An error that is reported to the user without replacing the text."""
+
+
+_TRAILING_NEWLINES = re.compile(r"(?:\r?\n)+$")
+_XML_DECLARATION = re.compile(r"^\s*(<\?xml[^?]*\?>)")
+_SERIALIZED_XML_DECLARATION = re.compile(r"^<\?xml[^?]*\?>\s*")
+
+
+def _restore_trailing_newlines(output: str, original: str) -> str:
+    match = _TRAILING_NEWLINES.search(original)
+    if match and not output.endswith(("\n", "\r")):
+        return output + match.group(0)
+    return output
+
+
+def base64_encode(text: str) -> str:
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
+def base64_decode(text: str) -> str:
+    cleaned = re.sub(r"\s+", "", text).replace("-", "+").replace("_", "/")
+    if not cleaned:
+        return ""
+    cleaned += "=" * (-len(cleaned) % 4)
+    try:
+        raw = base64.b64decode(cleaned, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ToolError(f"invalid Base64 input ({exc})") from exc
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ToolError("Base64 data is not valid UTF-8 text") from exc
+
+
+def url_encode(text: str) -> str:
+    return quote_plus(text, safe="")
+
+
+def url_decode(text: str) -> str:
+    try:
+        return unquote_plus(text, encoding="utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ToolError("URL-encoded data is not valid UTF-8 text") from exc
+
+
+def json_format(text: str) -> str:
+    return _restore_trailing_newlines(
+        json.dumps(_parse_json(text), ensure_ascii=False, indent=2), text
+    )
+
+
+def json_minify(text: str) -> str:
+    return _restore_trailing_newlines(
+        json.dumps(_parse_json(text), ensure_ascii=False, separators=(",", ":")), text
+    )
+
+
+def _parse_json(text: str) -> object:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ToolError(
+            f"invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
+        ) from exc
+
+
+def xml_format(text: str) -> str:
+    doc = _parse_xml(text)
+    for child in doc.childNodes:
+        if child.nodeType == child.ELEMENT_NODE:
+            _indent_element(doc, child, 0)
+    return _restore_trailing_newlines(_xml_body(doc, text), text)
+
+
+def xml_minify(text: str) -> str:
+    doc = _parse_xml(text)
+    _minify_node(doc)
+    return _restore_trailing_newlines(_xml_body(doc, text), text)
+
+
+def xml_escape(text: str) -> str:
+    return xml_escape_text(text, {'"': "&quot;", "'": "&apos;"})
+
+
+def xml_unescape(text: str) -> str:
+    return xml_unescape_text(text, {"&quot;": '"', "&apos;": "'"})
+
+
+def _parse_xml(text: str) -> minidom.Document:
+    try:
+        return minidom.parseString(text)
+    except ExpatError as exc:
+        raise ToolError(f"invalid XML ({exc})") from exc
+
+
+def _has_text_content(element: minidom.Element) -> bool:
+    for child in element.childNodes:
+        if child.nodeType in (
+            child.CDATA_SECTION_NODE,
+            child.ENTITY_REFERENCE_NODE,
+        ):
+            return True
+        if child.nodeType == child.TEXT_NODE and child.data.strip():
+            return True
+    return False
+
+
+def _indent_element(
+    doc: minidom.Document, element: minidom.Element, level: int
+) -> None:
+    if _has_text_content(element):
+        return
+
+    for child in list(element.childNodes):
+        if child.nodeType == child.TEXT_NODE and not child.data.strip():
+            element.removeChild(child)
+
+    children = list(element.childNodes)
+    if not children:
+        return
+
+    indent = "  "
+    for child in children:
+        if child.nodeType in (
+            child.ELEMENT_NODE,
+            child.COMMENT_NODE,
+            child.PROCESSING_INSTRUCTION_NODE,
+        ):
+            element.insertBefore(
+                doc.createTextNode("\n" + indent * (level + 1)), child
+            )
+    element.appendChild(doc.createTextNode("\n" + indent * level))
+
+    for child in children:
+        if child.nodeType == child.ELEMENT_NODE:
+            _indent_element(doc, child, level + 1)
+
+
+def _minify_node(node: minidom.Node) -> None:
+    if node.nodeType == node.DOCUMENT_NODE:
+        remove_whitespace = True
+    else:
+        remove_whitespace = any(
+            child.nodeType
+            in (
+                child.ELEMENT_NODE,
+                child.COMMENT_NODE,
+                child.PROCESSING_INSTRUCTION_NODE,
+            )
+            for child in node.childNodes
+        )
+
+    if remove_whitespace:
+        for child in list(node.childNodes):
+            if child.nodeType == child.TEXT_NODE and not child.data.strip():
+                node.removeChild(child)
+
+    for child in list(node.childNodes):
+        if child.nodeType == child.ELEMENT_NODE:
+            _minify_node(child)
+
+
+def _xml_body(doc: minidom.Document, original: str) -> str:
+    serialized = doc.toxml()
+    match = _SERIALIZED_XML_DECLARATION.match(serialized)
+    body = serialized[match.end() :] if match else serialized
+    body = body.strip()
+
+    declaration = _XML_DECLARATION.match(original)
+    if declaration:
+        return f"{declaration.group(1)}\n{body}"
+    return body
+
+
+OPERATIONS = {
+    "base64Encode": base64_encode,
+    "base64Decode": base64_decode,
+    "urlencode": url_encode,
+    "urldecode": url_decode,
+    "jsonformat": json_format,
+    "jsonminify": json_minify,
+    "xmlformat": xml_format,
+    "xmlminify": xml_minify,
+    "xmlescape": xml_escape,
+    "xmlunescape": xml_unescape,
+}
+
+
+def _configure_stdio() -> None:
+    for stream in (sys.stdin, sys.stdout):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", newline="")
+
+
+def main(argv: list[str]) -> int:
+    _configure_stdio()
+    if len(argv) != 2:
+        print("textTools: expected one operation name", file=sys.stderr)
+        return 2
+
+    operation = OPERATIONS.get(argv[1])
+    if operation is None:
+        print(f"textTools: unknown operation {argv[1]!r}", file=sys.stderr)
+        return 2
+
+    text = sys.stdin.read()
+    if text == "":
+        return 0
+
+    try:
+        result = operation(text)
+    except ToolError as exc:
+        print(f"textTools: {exc}", file=sys.stderr)
+        return 1
+
+    sys.stdout.write(result)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

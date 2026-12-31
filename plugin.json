@@ -1,0 +1,138 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "declarative",
+  "id": "text-tools",
+  "name": "%plugin.name%",
+  "description": "%plugin.description%",
+  "version": "0.1.0",
+  "winc": ">=0.4.0",
+  "categories": ["tools"],
+  "platforms": ["macos", "linux", "windows"],
+  "permissions": [
+    {
+      "kind": "process",
+      "command": "python3",
+      "args": ["${plugin:dir}/main.py"]
+    },
+    {
+      "kind": "process",
+      "command": "python",
+      "args": ["${plugin:dir}/main.py"]
+    }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "base64-encode",
+        "title": "%command.base64-encode%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "base64Encode"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "base64-decode",
+        "title": "%command.base64-decode%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "base64Decode"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "url-encode",
+        "title": "%command.url-encode%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "urlencode"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "url-decode",
+        "title": "%command.url-decode%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "urldecode"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "json-format",
+        "title": "%command.json-format%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "jsonformat"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "json-minify",
+        "title": "%command.json-minify%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "jsonminify"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "xml-format",
+        "title": "%command.xml-format%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "xmlformat"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "xml-minify",
+        "title": "%command.xml-minify%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "xmlminify"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "xml-escape",
+        "title": "%command.xml-escape%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "xmlescape"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
+        "id": "xml-unescape",
+        "title": "%command.xml-unescape%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "xmlunescape"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      }
+    ]
+  }
+}
