@@ -24,6 +24,23 @@ _TRAILING_NEWLINES = re.compile(r"(?:\r?\n)+$")
 _XML_DECLARATION = re.compile(r"^\s*(<\?xml[^?]*\?>)")
 _SERIALIZED_XML_DECLARATION = re.compile(r"^<\?xml[^?]*\?>\s*")
 _DEEP_JSON_SUFFIX = "[____STR_OBJ____]"
+_GT_MAX_LINE_LENGTH = 150
+_GT_KEY_PRIORITY: dict[str, float] = {
+    "servers": 11,
+    "servers_": 11,
+    "commRules": 10,
+    "servers_t": 10,
+    "servers_d": 10,
+    "servers_by": 10,
+    "fileVersion": 10,
+    "command": 10,
+    "if": 9.1,
+    "rules": 9,
+    "else_rules": 8,
+    "localKey": 5,
+    "httpKey": 4,
+    "servers_test": 0,
+}
 
 
 def _restore_trailing_newlines(output: str, original: str) -> str:
@@ -368,6 +385,240 @@ def _deep_restore(value: object) -> object:
     return value
 
 
+def _gt_indent(level: int) -> str:
+    """生成指定层级的制表符缩进。"""
+    return "\t" * level
+
+
+def _gt_sort_keys(keys: list[str]) -> list[str]:
+    """按 GT 业务键优先级降序与字母序排列键名。"""
+    return sorted(keys, key=lambda k: (-_GT_KEY_PRIORITY.get(k, 0.0), k.lower(), k))
+
+
+def _gt_is_scalar_value(value: object) -> bool:
+    """判断是否为非 null 的基本标量类型（字符串、数字或布尔）。"""
+    return isinstance(value, (str, int, float, bool))
+
+
+def _gt_is_primitive(value: object) -> bool:
+    """判断是否为基本类型（含 null）。"""
+    return value is None or isinstance(value, (str, int, float, bool))
+
+
+def _gt_count_length(value: object, max_len: int) -> int:
+    """估算单行格式化后的字符长度，用于判断是否折叠为单行。"""
+    if isinstance(value, list):
+        length = 2
+        for item in value:
+            length += _gt_count_length(item, max_len) + 1
+            if length > max_len:
+                break
+        return length
+    if isinstance(value, str):
+        return len(value) + 2
+    if isinstance(value, bool):
+        return 4 if value else 5
+    if isinstance(value, (int, float)):
+        return len(json.dumps(value)) + 2
+    if value is None:
+        return 0
+    if isinstance(value, dict):
+        length = 2
+        for k, v in value.items():
+            length += _gt_count_length(k, max_len) + _gt_count_length(v, max_len) + 2
+        return length
+    return 0
+
+
+def _gt_is_single_line(value: object) -> bool:
+    """判断节点是否满足单行紧凑排版条件（长度不超过 150）。"""
+    if _gt_is_primitive(value):
+        return True
+    if isinstance(value, list):
+        return (
+            all(_gt_is_primitive(item) for item in value)
+            and _gt_count_length(value, _GT_MAX_LINE_LENGTH) <= _GT_MAX_LINE_LENGTH
+        )
+    if isinstance(value, dict):
+        return (
+            all(isinstance(v, str) for v in value.values())
+            and _gt_count_length(value, _GT_MAX_LINE_LENGTH) <= _GT_MAX_LINE_LENGTH
+        )
+    return False
+
+
+def _gt_format_single_line(value: object) -> str:
+    """将基本类型或单行对象/数组序列化为单行紧凑 JSON 文本。"""
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return json.dumps(value)
+    if value is None:
+        return "null"
+    if isinstance(value, list):
+        return "[" + ", ".join(_gt_format_single_line(item) for item in value) + "]"
+    if isinstance(value, dict):
+        keys = _gt_sort_keys(list(value.keys()))
+        if not keys:
+            return "{}"
+        pairs = ",".join(
+            f" {json.dumps(k, ensure_ascii=False)}:{_gt_format_single_line(value[k])}"
+            for k in keys
+        )
+        return "{" + pairs + "}"
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _gt_format_array(arr: list[object], level: int) -> str:
+    """按单行或制表符缩进格式排版 JSON 数组。"""
+    if _gt_is_single_line(arr):
+        items = ",".join(_gt_format_single_line(item) for item in arr)
+        return f"{_gt_indent(level)}[{items}]"
+
+    formatted_items: list[str] = []
+    for item in arr:
+        if _gt_is_primitive(item):
+            formatted_items.append(
+                f"{_gt_indent(level + 1)}{_gt_format_single_line(item)}"
+            )
+        elif isinstance(item, list):
+            formatted_items.append(_gt_format_array(item, level + 1))
+        elif isinstance(item, dict):
+            formatted_items.append(_gt_format_dict(item, level + 1))
+    body = ",\n".join(formatted_items)
+    return f"{_gt_indent(level)}[\n{body}\n{_gt_indent(level)}]"
+
+
+def _gt_format_rule_list(items: list[object], level: int) -> str:
+    """排版 command==if 对象中的 rules 或 else_rules 列表项。"""
+    formatted: list[str] = []
+    for item in items:
+        if _gt_is_single_line(item):
+            formatted.append(f"{_gt_indent(level)}{_gt_format_single_line(item)}")
+        elif isinstance(item, list):
+            formatted.append(_gt_format_array(item, level))
+        elif isinstance(item, dict):
+            formatted.append(_gt_format_dict(item, level))
+    return ",\n".join(formatted)
+
+
+def _gt_format_dict(dic: dict[str, object], level: int) -> str:
+    """按 GT 规则排版 JSON 对象（含 command==if 专属结构）。"""
+    if _gt_is_single_line(dic):
+        return f"{_gt_indent(level)}{_gt_format_single_line(dic)}"
+
+    is_command_if = dic.get("command") == "if" and dic.get("if") is not None
+    if not is_command_if:
+        scalar_keys = _gt_sort_keys(
+            [k for k, v in dic.items() if _gt_is_scalar_value(v)]
+        )
+        obj_keys = _gt_sort_keys(
+            [k for k, v in dic.items() if not _gt_is_scalar_value(v)]
+        )
+        lines: list[str] = []
+        for k in scalar_keys:
+            lines.append(
+                f"{_gt_indent(level + 1)}{json.dumps(k, ensure_ascii=False)}:{_gt_format_single_line(dic[k])}"
+            )
+        for k in obj_keys:
+            v = dic[k]
+            if _gt_is_single_line(v):
+                lines.append(
+                    f"{_gt_indent(level + 1)}{json.dumps(k, ensure_ascii=False)}:{_gt_format_single_line(v)}"
+                )
+            else:
+                nested = (
+                    _gt_format_array(v, level + 1)
+                    if isinstance(v, list)
+                    else _gt_format_dict(v, level + 1)
+                )
+                lines.append(
+                    f"{_gt_indent(level + 1)}{json.dumps(k, ensure_ascii=False)}:\n{nested}"
+                )
+        body = ",\n".join(lines)
+        return f"{_gt_indent(level)}{{\n{body}\n{_gt_indent(level)}}}"
+
+    # 针对 command == "if" 对象的专属排版分支
+    other_keys = _gt_sort_keys(
+        [k for k in dic if k not in ("command", "if", "rules", "else_rules")]
+    )
+    result = f"{_gt_indent(level)}{{"
+    if other_keys:
+        for k in other_keys:
+            v = dic[k]
+            if _gt_is_single_line(v):
+                result += (
+                    f"\n{_gt_indent(level + 1)}"
+                    f"{json.dumps(k, ensure_ascii=False)}:{_gt_format_single_line(v)},"
+                )
+            else:
+                nested = (
+                    _gt_format_array(v, level + 2)
+                    if isinstance(v, list)
+                    else _gt_format_dict(v, level + 2)
+                )
+                result += (
+                    f"\n{_gt_indent(level + 1)}"
+                    f"{json.dumps(k, ensure_ascii=False)}:\n{nested},"
+                )
+        result += f'\n{_gt_indent(level + 1)}"command":"if","if":'
+    else:
+        result += ' "command":"if","if":'
+
+    result += _gt_format_single_line(dic["if"])
+
+    if "rules" in dic:
+        rules = dic["rules"]
+        if rules is None:
+            result += ', "rules" : null'
+        elif isinstance(rules, list):
+            if len(rules) == 0:
+                result += ', "rules" : [] '
+            else:
+                result += (
+                    ', "rules" : [\n'
+                    + _gt_format_rule_list(rules, level + 2)
+                    + f"\n{_gt_indent(level + 1)}]"
+                )
+        else:
+            result += ', "rules" : ' + _gt_format_single_line(rules)
+
+    if "else_rules" in dic:
+        else_rules = dic["else_rules"]
+        if else_rules is None:
+            result += f',\n{_gt_indent(level + 1)}"else_rules" : null'
+        elif isinstance(else_rules, list):
+            if len(else_rules) == 0:
+                result += f',\n{_gt_indent(level + 1)}"else_rules" : []'
+            else:
+                result += (
+                    f',\n{_gt_indent(level + 1)}"else_rules" : [\n'
+                    + _gt_format_rule_list(else_rules, level + 2)
+                    + f"\n{_gt_indent(level + 1)}]"
+                )
+        else:
+            result += f',\n{_gt_indent(level + 1)}"else_rules" : ' + _gt_format_single_line(
+                else_rules
+            )
+
+    result += f"\n{_gt_indent(level)}}}"
+    return result
+
+
+def gt_json_fmt(text: str) -> str:
+    """使用 GT 定制规则格式化 JSON 文本。"""
+    parsed = _parse_json(text)
+    if isinstance(parsed, list):
+        formatted = _gt_format_array(parsed, 0)
+    elif isinstance(parsed, dict):
+        formatted = _gt_format_dict(parsed, 0)
+    else:
+        formatted = _gt_format_single_line(parsed)
+    return _restore_trailing_newlines(formatted, text)
+
+
 def xml_format(text: str) -> str:
     doc = _parse_xml(text)
     for child in doc.childNodes:
@@ -494,6 +745,7 @@ OPERATIONS = {
     "jsonminify": json_minify,
     "jsondeepformat": json_deep_format,
     "jsondeeprestore": json_deep_restore,
+    "gtJsonFmt": gt_json_fmt,
     "xmlformat": xml_format,
     "xmlminify": xml_minify,
     "xmlescape": xml_escape,

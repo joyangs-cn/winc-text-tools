@@ -16,6 +16,7 @@
   "command.json-minify": "textTools: JSON Minify",
   "command.json-deep-format": "textTools: JSON Deep Format",
   "command.json-deep-restore": "textTools: JSON Deep Restore",
+  "command.json-gt-format": "textTools: JSON GT Format",
   "command.xml-format": "textTools: XML Format",
   "command.xml-minify": "textTools: XML Minify",
   "command.xml-escape": "textTools: XML Escape",

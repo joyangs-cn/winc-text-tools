@@ -2,14 +2,13 @@
 
 [Winc](https://winc.si) 文本处理插件仓库。当前包含：
 
-- [`plugins/text-tools`](plugins/text-tools)：**textTools**，对选中文本进行 Base64、Base64 URL、URL、Hex、HTML、JWT、JSON、字符串转义与 XML 转换（[English README](plugins/text-tools/README.md) · [中文说明](plugins/text-tools/README.zh-CN.md)）。
-- [`plugins/gt-json-tools`](plugins/gt-json-tools)：GT JSON 格式化与 JSON 代码片段插件。
+- [`plugins/text-tools`](plugins/text-tools)：**textTools**，对选中文本进行 Base64、Base64 URL、URL、Hex、HTML、JWT、JSON（含深度格式化与 GT 定制格式化）、字符串转义与 XML 转换，并提供 JSON 代码片段（[English README](plugins/text-tools/README.md) · [中文说明](plugins/text-tools/README.zh-CN.md)）。
 
 ## 仓库结构
 
 ```text
 .github/workflows/    CI 与发布工作流
-plugins/              插件目录（text-tools、gt-json-tools）
+plugins/              插件目录（text-tools）
 scripts/              本地与 CI 校验脚本
 tests/                Python 单元测试
 ```

@@ -8,7 +8,7 @@
   "version": "0.1.0",
   "license": "MIT",
   "winc": ">=0.4.0",
-  "categories": ["tools"],
+  "categories": ["tools", "snippets"],
   "platforms": ["macos", "linux", "windows"],
   "permissions": [
     {
@@ -190,6 +190,17 @@
         "output": "replaceSelectionAndKeep"
       },
       {
+        "id": "json-gt-format",
+        "title": "%command.json-gt-format%",
+        "command": { "default": "python3", "windows": "python" },
+        "args": ["${plugin:dir}/main.py", "gtJsonFmt"],
+        "cwd": "${plugin:dir}",
+        "shell": false,
+        "in": "background",
+        "stdin": "selection",
+        "output": "replaceSelectionAndKeep"
+      },
+      {
         "id": "xml-format",
         "title": "%command.xml-format%",
         "command": { "default": "python3", "windows": "python" },
@@ -254,6 +265,12 @@
         "in": "background",
         "stdin": "selection",
         "output": "replaceSelectionAndKeep"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "json",
+        "path": "snippet.json"
       }
     ]
   }

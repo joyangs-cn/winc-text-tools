@@ -21,6 +21,7 @@ Transform the selected text in [Winc](https://winc.si) with Base64, Base64 URL, 
 | `textTools: JSON Minify` | Compress JSON to a single line |
 | `textTools: JSON Deep Format` | Recursively expand embedded JSON strings using `[____STR_OBJ____]` markers and pretty-print |
 | `textTools: JSON Deep Restore` | Restore `[____STR_OBJ____]`-marked nodes back to compact JSON strings while keeping two-space outer indentation |
+| `textTools: JSON GT Format` | Format JSON with GT custom rules (tab indentation, key priority, single-line compaction and `command=="if"` layout) |
 | `textTools: XML Format` | Pretty-print XML with two-space indentation |
 | `textTools: XML Minify` | Remove formatting whitespace between elements |
 | `textTools: XML Escape` | Escape `&`, `<`, `>`, `"` and `'` |
@@ -66,6 +67,7 @@ The script reads the selection from standard input and writes the converted text
 
 - JSON formatting keeps key order and non-ASCII characters. Formatting and minification preserve trailing newlines.
 - `JSON Deep Format` and `JSON Deep Restore` use `[____STR_OBJ____]` as an object key suffix or array sentinel element to recursively expand nested JSON strings and restore them back to compact JSON strings while keeping two-space outer indentation.
+- `JSON GT Format` (`gtJsonFmt`) formats JSON with tab indentation, GT key-priority sorting, single-line compaction for short string objects or primitive arrays (<= 150 chars), and dedicated layout for `"command": "if"` objects; the plugin also contributes 34 JSON rule snippets via `snippet.json`.
 - XML formatting preserves the XML declaration, comments, CDATA sections and mixed-content elements. XML minification only removes formatting whitespace between elements.
 - Base64 decoding accepts the standard and URL-safe alphabets and ignores whitespace. The decoded bytes must be valid UTF-8 text.
 - Base64 URL encoding uses the URL-safe alphabet without padding. Decoding ignores whitespace and accepts both standard and URL-safe input.

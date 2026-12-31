@@ -1,5 +1,0 @@
-{
-  "plugin.name": "GT JSON Tools",
-  "plugin.description": "Custom GT JSON formatting and rule snippets for JSON files.",
-  "command.json-gt-format": "textTools: JSON GT Format"
-}
