@@ -7,6 +7,8 @@
   "command.url-decode": "textTools: URL 解码",
   "command.json-format": "textTools: JSON 格式化",
   "command.json-minify": "textTools: JSON 压缩",
+  "command.json-deep-format": "textTools: JSON 深度格式化",
+  "command.json-deep-restore": "textTools: JSON 深度还原",
   "command.xml-format": "textTools: XML 格式化",
   "command.xml-minify": "textTools: XML 压缩",
   "command.xml-escape": "textTools: XML 转义",

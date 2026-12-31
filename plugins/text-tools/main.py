@@ -22,6 +22,7 @@ class ToolError(Exception):
 _TRAILING_NEWLINES = re.compile(r"(?:\r?\n)+$")
 _XML_DECLARATION = re.compile(r"^\s*(<\?xml[^?]*\?>)")
 _SERIALIZED_XML_DECLARATION = re.compile(r"^<\?xml[^?]*\?>\s*")
+_DEEP_JSON_SUFFIX = "[____STR_OBJ____]"
 
 
 def _restore_trailing_newlines(output: str, original: str) -> str:
@@ -80,6 +81,112 @@ def _parse_json(text: str) -> object:
         raise ToolError(
             f"invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
         ) from exc
+
+
+def json_deep_format(text: str) -> str:
+    """递归解析 JSON 中的内嵌 JSON 字符串并格式化。"""
+    return _restore_trailing_newlines(
+        json.dumps(_deep_convert(_parse_json(text)), ensure_ascii=False, indent=2),
+        text,
+    )
+
+
+def json_deep_restore(text: str) -> str:
+    """将深度格式化展开的 JSON 节点还原为紧凑 JSON 字符串，外层保持缩进格式。"""
+    return _restore_trailing_newlines(
+        json.dumps(_deep_restore(_parse_json(text)), ensure_ascii=False, indent=2),
+        text,
+    )
+
+
+def _parse_nested_json_string(text: str) -> tuple[object, bool]:
+    """尝试将字符串解析为 JSON 对象或数组，并递归展开其内部结构。"""
+    if text == _DEEP_JSON_SUFFIX:
+        return text, False
+    stripped = text.lstrip()
+    if not stripped.startswith(("{", "[")):
+        return text, False
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return text, False
+    if not isinstance(parsed, (dict, list)):
+        return text, False
+    return _deep_convert(parsed), True
+
+
+def _deep_convert(value: object) -> object:
+    """递归将对象、数组或根字符串中的内嵌 JSON 字符串转换为结构化节点。"""
+    if isinstance(value, dict):
+        result: dict[str, object] = {}
+        for key, element in value.items():
+            if isinstance(element, str):
+                converted, changed = _parse_nested_json_string(element)
+                if changed:
+                    result[f"{key}{_DEEP_JSON_SUFFIX}"] = converted
+                else:
+                    result[key] = element
+            else:
+                result[key] = _deep_convert(element)
+        return result
+
+    if isinstance(value, list):
+        result_list: list[object] = []
+        for element in value:
+            if isinstance(element, str):
+                converted, changed = _parse_nested_json_string(element)
+                if changed:
+                    result_list.append(_DEEP_JSON_SUFFIX)
+                    result_list.append(converted)
+                else:
+                    result_list.append(element)
+            else:
+                result_list.append(_deep_convert(element))
+        return result_list
+
+    if isinstance(value, str):
+        converted, _ = _parse_nested_json_string(value)
+        return converted
+
+    return value
+
+
+def _deep_restore(value: object) -> object:
+    """递归将带有标记后缀或数组哨兵的节点还原为紧凑 JSON 字符串。"""
+    if isinstance(value, list):
+        result_list: list[object] = []
+        pending_stringify = False
+        for element in value:
+            if element == _DEEP_JSON_SUFFIX and not pending_stringify:
+                pending_stringify = True
+                continue
+            restored = _deep_restore(element)
+            if pending_stringify:
+                result_list.append(
+                    json.dumps(restored, ensure_ascii=False, separators=(",", ":"))
+                )
+                pending_stringify = False
+            else:
+                result_list.append(restored)
+        # 保留末尾孤立的标记，避免无意丢失数据
+        if pending_stringify:
+            result_list.append(_DEEP_JSON_SUFFIX)
+        return result_list
+
+    if isinstance(value, dict):
+        result_obj: dict[str, object] = {}
+        for key, element in value.items():
+            restored = _deep_restore(element)
+            if key.endswith(_DEEP_JSON_SUFFIX):
+                original_key = key[: -len(_DEEP_JSON_SUFFIX)]
+                result_obj[original_key] = json.dumps(
+                    restored, ensure_ascii=False, separators=(",", ":")
+                )
+            else:
+                result_obj[key] = restored
+        return result_obj
+
+    return value
 
 
 def xml_format(text: str) -> str:
@@ -197,6 +304,8 @@ OPERATIONS = {
     "urldecode": url_decode,
     "jsonformat": json_format,
     "jsonminify": json_minify,
+    "jsondeepformat": json_deep_format,
+    "jsondeeprestore": json_deep_restore,
     "xmlformat": xml_format,
     "xmlminify": xml_minify,
     "xmlescape": xml_escape,
