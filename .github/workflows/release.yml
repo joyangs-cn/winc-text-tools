@@ -62,10 +62,10 @@ jobs:
       - name: Check registry token
         if: ${{ inputs.publish }}
         env:
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN || secrets.PUBLISH }}
         run: |
           if [ -z "$REGISTRY_TOKEN" ]; then
-            echo "::error::Missing REGISTRY_TOKEN secret. Add a GitHub token that can fork DEEIX-AI/winc-registry and open pull requests under Settings -> Secrets and variables -> Actions."
+            echo "::error::Missing REGISTRY_TOKEN (or PUBLISH) secret. Add a GitHub token that can fork DEEIX-AI/winc-registry and open pull requests under Settings -> Secrets and variables -> Actions."
             exit 1
           fi
 
@@ -107,6 +107,6 @@ jobs:
       - name: Publish to Winc Registry
         if: ${{ inputs.publish }}
         env:
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN || secrets.PUBLISH }}
         run: |
           GH_TOKEN="$REGISTRY_TOKEN" wp publish "$PLUGIN_DIR" --yes

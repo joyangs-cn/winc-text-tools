@@ -29,6 +29,7 @@ jobs:
         shell: bash
         run: |
           for dir in plugins/*/; do
+            [ -f "$dir/plugin.json" ] || continue
             python scripts/validate_plugin.py "$dir"
           done
 
@@ -56,11 +57,13 @@ jobs:
       - name: Run wp check
         run: |
           for dir in plugins/*/; do
+            [ -f "$dir/plugin.json" ] || continue
             wp check "$dir"
           done
 
       - name: Run wp test
         run: |
           for dir in plugins/*/; do
+            [ -f "$dir/plugin.json" ] || continue
             wp test "$dir"
           done

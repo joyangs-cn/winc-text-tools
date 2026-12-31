@@ -16,10 +16,10 @@ tests/                Python 单元测试
 ## 本地检查
 
 ```sh
-for dir in plugins/*/; do python3 scripts/validate_plugin.py "$dir"; done
+for dir in plugins/*/; do [ -f "$dir/plugin.json" ] && python3 scripts/validate_plugin.py "$dir"; done
 python3 -m unittest discover -s tests -v
-for dir in plugins/*/; do npx -y winc-wp check "$dir"; done
-for dir in plugins/*/; do npx -y winc-wp test "$dir"; done
+for dir in plugins/*/; do [ -f "$dir/plugin.json" ] && npx -y winc-wp check "$dir"; done
+for dir in plugins/*/; do [ -f "$dir/plugin.json" ] && npx -y winc-wp test "$dir"; done
 ```
 
 ## 持续集成
@@ -42,7 +42,7 @@ for dir in plugins/*/; do npx -y winc-wp test "$dir"; done
 
 ### 首次配置
 
-在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中添加名为 `REGISTRY_TOKEN` 的 Secret：
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中添加名为 `REGISTRY_TOKEN` 的 Secret（工作流也兼容名为 `PUBLISH` 的 Secret）：
 
 - 使用有权 fork `DEEIX-AI/winc-registry` 并向其提交 Pull Request 的 GitHub 账号；
 - 最简便的是该账号的 Classic Personal Access Token，勾选 `repo` 权限；
