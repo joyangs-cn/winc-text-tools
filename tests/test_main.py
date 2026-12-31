@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PLUGIN_DIR = ROOT / "plugins" / "text-tools"
 MAIN_PATH = PLUGIN_DIR / "main.py"
 MANIFEST_PATH = PLUGIN_DIR / "plugin.json"
+SNIPPET_PATH = PLUGIN_DIR / "snippet.json"
 
 
 def load_main():
@@ -233,6 +234,99 @@ class JsonTests(unittest.TestCase):
                 fn("{bad")
 
 
+class GtJsonFmtTests(unittest.TestCase):
+    def test_key_priority_and_scalar_before_object_ordering(self):
+        source = json.dumps(
+            {
+                "z_extra": "last",
+                "httpKey": "h",
+                "localKey": "l",
+                "servers_test": {"a": "1"},
+                "servers": {"url": "https://example.com", "name": "prod"},
+                "commRules": [
+                    {"command": "var_to_var", "in": "a", "out": "b"},
+                    {"command": "debug", "in": "c"},
+                ],
+                "fileVersion": "1.0",
+            }
+        )
+        formatted = main.gt_json_fmt(source)
+        self.assertEqual(json.loads(formatted), json.loads(source))
+        file_ver_idx = formatted.index('"fileVersion"')
+        local_idx = formatted.index('"localKey"')
+        http_idx = formatted.index('"httpKey"')
+        extra_idx = formatted.index('"z_extra"')
+        servers_idx = formatted.index('"servers"')
+        comm_idx = formatted.index('"commRules"')
+        test_idx = formatted.index('"servers_test"')
+        self.assertTrue(
+            file_ver_idx < local_idx < http_idx < extra_idx < servers_idx < comm_idx < test_idx
+        )
+
+    def test_single_line_compaction_and_length_threshold(self):
+        short_obj = '{"out":"b","in":"a","command":"var_to_var"}'
+        self.assertEqual(
+            main.gt_json_fmt(short_obj),
+            '{ "command":"var_to_var", "in":"a", "out":"b"}',
+        )
+
+        long_val = "x" * 140
+        long_obj = json.dumps({"command": "var_to_var", "in": long_val})
+        long_out = main.gt_json_fmt(long_obj)
+        self.assertIn("\n\t", long_out)
+        self.assertEqual(json.loads(long_out), json.loads(long_obj))
+
+        short_arr = '[1, "two", true, null]'
+        self.assertEqual(main.gt_json_fmt(short_arr), '[1,"two",true,null]')
+
+    def test_command_if_formatting(self):
+        source = json.dumps(
+            {
+                "comment": "check",
+                "command": "if",
+                "if": ["obj1", "=", "@obj2"],
+                "rules": [
+                    {"command": "var_to_var", "in": "a", "out": "b"},
+                    {
+                        "command": "if",
+                        "if": ["x", "=", "@1"],
+                        "rules": [],
+                        "else_rules": [],
+                    },
+                ],
+                "else_rules": [{"command": "debug", "in": "err"}],
+            }
+        )
+        formatted = main.gt_json_fmt(source)
+        self.assertEqual(json.loads(formatted), json.loads(source))
+        self.assertIn('"command":"if","if":["obj1", "=", "@obj2"], "rules" : [', formatted)
+        self.assertIn(
+            '"command":"if","if":["x", "=", "@1"], "rules" : [] ,\n\t\t\t"else_rules" : []',
+            formatted,
+        )
+        self.assertIn('"else_rules" : [', formatted)
+
+    def test_multiline_array_preserves_null_and_escapes(self):
+        long_str = '中文"引号\\\n换行' + ("a" * 145)
+        source = json.dumps([None, long_str, {"k": "v"}], ensure_ascii=False)
+        formatted = main.gt_json_fmt(source)
+        self.assertIn("\n\tnull,\n", formatted)
+        self.assertEqual(json.loads(formatted), json.loads(source))
+
+    def test_root_primitives_empty_containers_and_trailing_newlines(self):
+        self.assertEqual(main.gt_json_fmt("{}"), "{}")
+        self.assertEqual(main.gt_json_fmt("[]"), "[]")
+        self.assertEqual(main.gt_json_fmt('"hello"'), '"hello"')
+        self.assertEqual(main.gt_json_fmt("42"), "42")
+        self.assertEqual(main.gt_json_fmt("true"), "true")
+        self.assertEqual(main.gt_json_fmt("null"), "null")
+        self.assertEqual(main.gt_json_fmt('{"a":"1"}\r\n'), '{ "a":"1"}\r\n')
+
+    def test_rejects_invalid_json(self):
+        with self.assertRaises(main.ToolError):
+            main.gt_json_fmt("{bad")
+
+
 class JwtTests(unittest.TestCase):
     TOKEN = (
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
@@ -331,6 +425,7 @@ class CliTests(unittest.TestCase):
             "jsonformat",
             "jsondeepformat",
             "jsondeeprestore",
+            "gtJsonFmt",
             "xmlformat",
             "base64Decode",
             "base64UrlDecode",
@@ -347,6 +442,7 @@ class CliTests(unittest.TestCase):
             ("jsonformat", "{bad"),
             ("jsondeepformat", "{bad"),
             ("jsondeeprestore", "{bad"),
+            ("gtJsonFmt", "{bad"),
             ("xmlformat", "<a>"),
             ("base64Decode", "!!"),
             ("base64UrlDecode", "!!"),
@@ -391,6 +487,10 @@ SAMPLE_COMMANDS = {
     "json-deep-restore": (
         '{"a[____STR_OBJ____]":{"b":1}}',
         '{\n  "a": "{\\"b\\":1}"\n}',
+    ),
+    "json-gt-format": (
+        '{"in":"a","command":"debug"}',
+        '{ "command":"debug", "in":"a"}',
     ),
     "xml-format": ("<root><a>1</a></root>", "<root>\n  <a>1</a>\n</root>"),
     "xml-minify": ("<root>\n  <a>1</a>\n</root>", "<root><a>1</a></root>"),
@@ -457,6 +557,21 @@ class ManifestTests(unittest.TestCase):
                 (PLUGIN_DIR / "locales" / f"{locale}.json").read_text(encoding="utf-8")
             )
             self.assertTrue(references <= set(table), locale)
+
+    def test_snippets_manifest_and_file_valid(self):
+        snippets_cfg = self.manifest["contributes"]["snippets"]
+        self.assertEqual(snippets_cfg, [{"language": "json", "path": "snippet.json"}])
+        for entry in snippets_cfg:
+            self.assertFalse(entry["path"].startswith(("./", "/", "..")))
+
+        snippets = json.loads(SNIPPET_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(len(snippets), 34)
+        for name, item in snippets.items():
+            with self.subTest(snippet=name):
+                self.assertIn("prefix", item)
+                self.assertTrue(item["prefix"])
+                self.assertIn("body", item)
+                self.assertTrue(item["body"])
 
 
 if __name__ == "__main__":

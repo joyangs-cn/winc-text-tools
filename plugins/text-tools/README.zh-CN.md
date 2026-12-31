@@ -21,6 +21,7 @@
 | `textTools: JSON Minify` | 压缩 JSON 为单行 |
 | `textTools: JSON Deep Format` | 递归展开 JSON 中的内嵌 JSON 字符串并格式化，使用 `[____STR_OBJ____]` 标记原字符串字段与数组元素 |
 | `textTools: JSON Deep Restore` | 根据 `[____STR_OBJ____]` 标记将深度展开的节点还原回紧凑 JSON 字符串，外层保持两空格缩进格式化 |
+| `textTools: JSON GT Format` | 使用 GT 定制规则格式化 JSON（制表符缩进、键优先级排序、单行折叠与 `command=="if"` 专属排版） |
 | `textTools: XML Format` | 以两空格缩进格式化 XML |
 | `textTools: XML Minify` | 移除元素之间用于排版的空白 |
 | `textTools: XML Escape` | 转义 `&`、`<`、`>`、`"`、`'` |
@@ -66,6 +67,7 @@ Winc 的声明式插件没有命令面板内嵌子菜单，因此所有命令都
 
 - JSON 格式化保留键的顺序和非 ASCII 字符；JSON 格式化与压缩均保留选区原有的结尾换行。
 - `JSON Deep Format` 与 `JSON Deep Restore` 使用固定标记 `[____STR_OBJ____]` 标识由 JSON 字符串展开的对象键后缀或数组哨兵元素，支持多层嵌套并保留非 ASCII 字符与结尾换行；还原时内层序列化为紧凑 JSON 字符串，外层保持两空格缩进。
+- `JSON GT Format`（`gtJsonFmt`）采用制表符缩进、GT 业务键优先级排序、150 字符内单行紧凑排版与 `"command": "if"` 专属排版，并通过 `snippet.json` 为 JSON 文件提供 34 条规则代码片段。
 - XML 格式化保留 XML 声明、注释、CDATA 及混合内容元素；XML 压缩只移除元素之间的排版空白。
 - Base64 解码兼容标准与 URL-safe 字母表，并忽略空白和换行；解码结果必须是有效的 UTF-8 文本。
 - Base64 URL 编码使用 URL-safe 字母表且不带 `=` 填充；解码忽略空白，同时兼容标准与 URL-safe 输入。
