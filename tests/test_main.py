@@ -75,6 +75,89 @@ class JsonTests(unittest.TestCase):
         with self.assertRaises(main.ToolError):
             main.json_format("{bad")
 
+    def test_deep_format_and_restore_nested_objects(self):
+        inner_b = json.dumps({"key": "a string "}, separators=(",", ":"))
+        inner_c = json.dumps(
+            {"key": "a string ", "b": inner_b}, separators=(",", ":")
+        )
+        source = json.dumps(
+            {
+                "key": "a string ",
+                "b": inner_b,
+                "c": inner_c,
+                "d": {"a": {"a": inner_c}},
+                "zh": "中文",
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        deep = main.json_deep_format(source)
+        parsed = json.loads(deep)
+        self.assertNotIn("b", parsed)
+        self.assertEqual(parsed["b[____STR_OBJ____]"], {"key": "a string "})
+        self.assertEqual(
+            parsed["d"]["a"]["a[____STR_OBJ____]"]["b[____STR_OBJ____]"],
+            {"key": "a string "},
+        )
+        self.assertEqual(main.json_deep_format(deep), deep)
+        self.assertEqual(main.json_deep_restore(deep), source)
+
+    def test_deep_format_and_restore_arrays_and_edge_cases(self):
+        source = json.dumps(
+            {
+                "nullVal": None,
+                "boolVal": True,
+                "numVal": 42.5,
+                "emptyObj": {},
+                "emptyArr": [],
+                "invalid1": "{not json}",
+                "invalid2": "[abc]",
+                "mid[____STR_OBJ____]key": "keep",
+                "arr": [
+                    1,
+                    None,
+                    json.dumps(
+                        {"x": "中文\n换行"}, ensure_ascii=False, separators=(",", ":")
+                    ),
+                    json.dumps(
+                        [
+                            json.dumps({"inner": [1, 2]}, separators=(",", ":")),
+                            {"nested": json.dumps({"k": "v"}, separators=(",", ":"))},
+                            None,
+                        ],
+                        separators=(",", ":"),
+                    ),
+                    "plain",
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ) + "\r\n"
+        deep = main.json_deep_format(source)
+        self.assertTrue(deep.endswith("\r\n"))
+        parsed = json.loads(deep)
+        self.assertEqual(parsed["arr"][2], "[____STR_OBJ____]")
+        self.assertEqual(parsed["arr"][3], {"x": "中文\n换行"})
+        self.assertEqual(parsed["arr"][4], "[____STR_OBJ____]")
+        self.assertEqual(parsed["arr"][5][0], "[____STR_OBJ____]")
+        self.assertEqual(parsed["arr"][5][1], {"inner": [1, 2]})
+        self.assertEqual(parsed["arr"][5][2], {"nested[____STR_OBJ____]": {"k": "v"}})
+        self.assertIsNone(parsed["arr"][5][3])
+        self.assertEqual(main.json_deep_restore(deep), source)
+
+        # 根字符串与孤立标记边界处理
+        root_str = json.dumps(json.dumps({"a": 1}, separators=(",", ":")))
+        self.assertEqual(json.loads(main.json_deep_format(root_str)), {"a": 1})
+        dangling = json.dumps(["[____STR_OBJ____]"])
+        self.assertEqual(
+            json.loads(main.json_deep_restore(dangling)), ["[____STR_OBJ____]"]
+        )
+
+    def test_deep_format_and_restore_reject_invalid_json(self):
+        for fn in (main.json_deep_format, main.json_deep_restore):
+            with self.assertRaises(main.ToolError):
+                fn("{bad")
+
 
 class XmlTests(unittest.TestCase):
     def test_format(self):
@@ -139,7 +222,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual(decoded.stdout.decode("utf-8"), "hello 世界")
 
     def test_empty_selection_is_noop(self):
-        for operation in ("jsonformat", "xmlformat", "base64Decode"):
+        for operation in (
+            "jsonformat",
+            "jsondeepformat",
+            "jsondeeprestore",
+            "xmlformat",
+            "base64Decode",
+        ):
             result = self.run_cli(operation, "")
             self.assertEqual(result.returncode, 0)
             self.assertEqual(result.stdout, b"")
@@ -147,6 +236,8 @@ class CliTests(unittest.TestCase):
     def test_errors_do_not_write_output(self):
         cases = (
             ("jsonformat", "{bad"),
+            ("jsondeepformat", "{bad"),
+            ("jsondeeprestore", "{bad"),
             ("xmlformat", "<a>"),
             ("base64Decode", "!!"),
             ("urldecode", "%E4%B8"),
@@ -170,6 +261,14 @@ SAMPLE_COMMANDS = {
     "url-decode": ("a+b%26c", "a b&c"),
     "json-format": ('{"a":1}', '{\n  "a": 1\n}'),
     "json-minify": ('{"a": 1}', '{"a":1}'),
+    "json-deep-format": (
+        '{"a":"{\\"b\\":1}"}',
+        '{\n  "a[____STR_OBJ____]": {\n    "b": 1\n  }\n}',
+    ),
+    "json-deep-restore": (
+        '{"a[____STR_OBJ____]":{"b":1}}',
+        '{\n  "a": "{\\"b\\":1}"\n}',
+    ),
     "xml-format": ("<root><a>1</a></root>", "<root>\n  <a>1</a>\n</root>"),
     "xml-minify": ("<root>\n  <a>1</a>\n</root>", "<root><a>1</a></root>"),
     "xml-escape": ("<a>", "&lt;a&gt;"),

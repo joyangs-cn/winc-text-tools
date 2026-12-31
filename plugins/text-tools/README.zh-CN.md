@@ -12,6 +12,8 @@
 | `textTools: URL Decode` | 表单 URL 解码（`+` 还原为空格） |
 | `textTools: JSON Format` | 以两空格缩进格式化 JSON |
 | `textTools: JSON Minify` | 压缩 JSON 为单行 |
+| `textTools: JSON Deep Format` | 递归展开 JSON 中的内嵌 JSON 字符串并格式化，使用 `[____STR_OBJ____]` 标记原字符串字段与数组元素 |
+| `textTools: JSON Deep Restore` | 根据 `[____STR_OBJ____]` 标记将深度展开的节点还原回紧凑 JSON 字符串，外层保持两空格缩进格式化 |
 | `textTools: XML Format` | 以两空格缩进格式化 XML |
 | `textTools: XML Minify` | 移除元素之间用于排版的空白 |
 | `textTools: XML Escape` | 转义 `&`、`<`、`>`、`"`、`'` |
@@ -54,6 +56,7 @@ Winc 的声明式插件没有命令面板内嵌子菜单，因此所有命令都
 ## 转换细节
 
 - JSON 格式化保留键的顺序和非 ASCII 字符；JSON 格式化与压缩均保留选区原有的结尾换行。
+- `JSON Deep Format` 与 `JSON Deep Restore` 使用固定标记 `[____STR_OBJ____]` 标识由 JSON 字符串展开的对象键后缀或数组哨兵元素，支持多层嵌套并保留非 ASCII 字符与结尾换行；还原时内层序列化为紧凑 JSON 字符串，外层保持两空格缩进。
 - XML 格式化保留 XML 声明、注释、CDATA 及混合内容元素；XML 压缩只移除元素之间的排版空白。
 - Base64 解码兼容标准与 URL-safe 字母表，并忽略空白和换行；解码结果必须是有效的 UTF-8 文本。
 - URL 编解码采用表单编码规则：空格编码为 `+`，解码时 `+` 还原为空格。
